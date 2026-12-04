@@ -2,47 +2,24 @@
 
 [![CI](https://github.com/rumaiiis/sigma-rule-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/rumaiiis/sigma-rule-generator/actions/workflows/ci.yml)
 
-> **Status:** v0.1.0 -- Auto-generate Sigma detection rules from event samples, 30+ tests passing
+Feed it event samples, get Sigma rules back. Parses JSON, XML, or CSV event logs, pulls out the fields that matter, and writes valid Sigma YAML with ATT&CK tags.
 
-Auto-generate Sigma detection rules from Windows event log samples, attack simulation output, or manual field specifications. Bridges the gap between attack execution and detection creation.
+Built to speed up the loop between running an attack simulation and having a detection ready for review.
 
-## Overview
-
-Detection engineers spend significant time manually writing Sigma rules after observing attack behavior. This tool automates the initial rule creation by parsing event samples, extracting high-value detection fields, generating valid Sigma YAML, and optionally enriching rules with MITRE ATT&CK technique mappings.
-
-The generated rules serve as a starting point. Review, tune thresholds, add exclusions, and validate against your environment before deploying to production.
-
-## Features
-
-- Parse event samples from JSON, EVTX XML, or CSV
-- Auto-detect log source category (process creation, network, file, registry, DNS, image load)
-- Extract high-value detection fields per category with noise filtering
-- Generate valid Sigma rules with proper logsource, detection, and metadata
-- Template-based generation for 6 event categories
-- Auto-suggest MITRE ATT&CK technique IDs (14 techniques, pattern-matched)
-- Rule validation: UUID format, required fields, logsource, detection logic, condition references
-- Batch generation from directories of event files
-- Severity auto-scoring based on detection specificity
-
-## Architecture
+## How it works
 
 ```
-Event Samples (JSON/XML/CSV)
-        |
-    [Parser] -- format detection, multi-format support
-        |
-    [Extractor] -- category detection, field extraction, noise filter
-        |
-    [Generator] -- RuleSpec creation, YAML rendering
-        |
-    [Enricher] -- ATT&CK pattern matching, tag injection
-        |
-    [Validator] -- structure checks, logsource, condition logic
-        |
-    Sigma YAML Rules
+Event sample (JSON/XML/CSV)
+  -> Parser identifies format
+  -> Extractor picks category + high-value fields
+  -> Generator writes Sigma YAML
+  -> Enricher suggests ATT&CK technique tags
+  -> Validator checks structure before you ship it
 ```
 
-## Installation
+The output is a starting point. You still need to tune thresholds, add exclusions, and test against your environment.
+
+## Install
 
 ```bash
 git clone https://github.com/rumaiiis/sigma-rule-generator.git
@@ -52,45 +29,33 @@ pip install -e .
 
 ## Usage
 
-### Generate a rule from event samples
-
 ```bash
-# Generate from a JSON event file
+# basic: generate from a Sysmon process creation sample
 sigma-gen generate --input samples/process_creation.json
 
-# Generate with custom title and auto ATT&CK enrichment
+# with a title and ATT&CK enrichment
 sigma-gen generate --input events.json --title "Encoded PowerShell Execution" --enrich
 
-# Save output to file
+# save to file
 sigma-gen generate --input events.json -o rules/powershell-encoded.yml --enrich
-```
 
-### Validate a Sigma rule
-
-```bash
-sigma-gen validate --input rules/my-rule.yml
-```
-
-### Enrich with ATT&CK techniques
-
-```bash
-# Show suggestions
-sigma-gen enrich --input rules/my-rule.yml
-
-# Apply tags directly
-sigma-gen enrich --input rules/my-rule.yml --apply
-```
-
-### Batch generate from multiple files
-
-```bash
+# batch: process a whole directory of event samples
 sigma-gen batch --input-dir ./event-samples/ --output-dir ./generated-rules/ --enrich
+
+# validate an existing rule
+sigma-gen validate --input rules/my-rule.yml
+
+# enrich: suggest ATT&CK tags for an existing rule
+sigma-gen enrich --input rules/my-rule.yml         # preview
+sigma-gen enrich --input rules/my-rule.yml --apply  # write tags into the rule
 ```
 
-## Supported Event Categories
+## Supported categories
 
-| Category | EventID (Sysmon) | Key Fields |
-| --- | --- | --- |
+Works best with Sysmon events. Other sources (Security log, PowerShell Operational) work but may need an explicit `--category` flag.
+
+| Category | Sysmon EventID | Fields it extracts |
+|----------|----------------|--------------------|
 | Process Creation | 1 | CommandLine, Image, ParentImage, User |
 | Network Connection | 3 | DestinationIp, DestinationPort, Image |
 | File Event | 11 | TargetFilename, Image |
@@ -98,31 +63,17 @@ sigma-gen batch --input-dir ./event-samples/ --output-dir ./generated-rules/ --e
 | DNS Query | 22 | QueryName, Image |
 | Image Load | 7 | ImageLoaded, Image, Signed |
 
-## ATT&CK Technique Coverage
+## ATT&CK enrichment
 
-The enricher pattern-matches against 14 MITRE ATT&CK techniques:
-
-| Tactic | Techniques |
-| --- | --- |
-| Execution | T1059.001 (PowerShell), T1059.003 (Cmd) |
-| Persistence | T1053.005 (Scheduled Task), T1547.001 (Registry Run Keys) |
-| Defense Evasion | T1070.004 (File Deletion), T1218.010 (Regsvr32), T1218.011 (Rundll32), T1027 (Obfuscation), T1055 (Process Injection) |
-| Credential Access | T1003.001 (LSASS Memory) |
-| Discovery | T1082 (System Info), T1046 (Network Scan) |
-| Lateral Movement | T1021.002 (SMB/Admin Shares) |
-| C2 | T1071.001 (Web Protocols) |
+Pattern-matches against 14 techniques across execution, persistence, defence evasion, credential access, discovery, lateral movement, and C2. High-confidence matches (PowerShell with `-enc`, LSASS access, scheduled tasks) are reliable. Lower-confidence ones flag for review.
 
 ## Limitations
 
-1. **Starting point, not production-ready.** Generated rules need manual review, tuning, and false positive exclusions before deployment.
+- **Not production-ready out of the box.** Generated rules are a draft. Review before deploying.
+- **ATT&CK mapping is regex-based**, not behavioural. Good for common patterns, not for novel TTPs.
+- **Generates Sigma YAML only.** Use pySigma for conversion to KQL, SPL, or Lucene.
 
-2. **Pattern-based ATT&CK mapping.** Technique suggestions use regex matching, not behavioral analysis. High-confidence matches are reliable, low-confidence ones need human review.
-
-3. **Sysmon-focused.** Category detection works best with Sysmon event formats. Other Windows event sources (Security, PowerShell) need explicit category flags.
-
-4. **No Sigma compilation.** This tool generates Sigma YAML. Use pySigma or sigmac for conversion to target SIEM query languages.
-
-## See Also
+## See also
 
 - [detection-as-code](https://github.com/rumaiiis/detection-as-code) -- CI/CD pipeline for Sigma rules with multi-SIEM conversion
 - [ai-agent-detection-pack](https://github.com/rumaiiis/ai-agent-detection-pack) -- Sigma rules for detecting LLM-powered offensive agents
@@ -130,7 +81,7 @@ The enricher pattern-matches against 14 MITRE ATT&CK techniques:
 
 ## Author
 
-**Rumais PP** -- Cyber Threat Detection Engineer -- [rumaiiis.github.io](https://rumaiiis.github.io) -- [LinkedIn](https://www.linkedin.com/in/rumais-pp)
+**Rumais PP** -- Detection Engineer & Incident Responder -- [rumaiiis.github.io](https://rumaiiis.github.io) -- [LinkedIn](https://www.linkedin.com/in/rumais-pp)
 
 ## License
 

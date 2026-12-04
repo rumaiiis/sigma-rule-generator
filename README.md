@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/rumaiiis/sigma-rule-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/rumaiiis/sigma-rule-generator/actions/workflows/ci.yml)
 
+![Python](https://img.shields.io/badge/python-3.9%2B-blue?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
+
 Feed it event samples, get Sigma rules back. Parses JSON, XML, or CSV event logs, pulls out the fields that matter, and writes valid Sigma YAML with ATT&CK tags.
 
 Built to speed up the loop between running an attack simulation and having a detection ready for review.

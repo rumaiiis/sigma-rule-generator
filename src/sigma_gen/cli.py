@@ -10,6 +10,7 @@ from pathlib import Path
 from sigma_gen.enricher import enrich_rule, suggest_techniques
 from sigma_gen.generator import generate_from_events
 from sigma_gen.parser import parse_file
+from sigma_gen.reporter import generate_batch_report
 from sigma_gen.validator import validate_file, validate_yaml
 
 
@@ -99,12 +100,16 @@ def cmd_batch(args: argparse.Namespace) -> None:
 
     print(f"Processing {len(files)} files...")
     generated = 0
+    batch_results: list[dict] = []
 
     for f in sorted(files):
+        entry: dict = {"filename": f.name, "events": 0, "category": "", "generated": False, "validated": False, "attack_tags": [], "fields": 0, "error": None}
         try:
             events = parse_file(str(f))
+            entry["events"] = len(events)
             if not events:
                 print(f"  SKIP {f.name}: no events")
+                batch_results.append(entry)
                 continue
 
             rule_yaml = generate_from_events(events)
@@ -114,11 +119,30 @@ def cmd_batch(args: argparse.Namespace) -> None:
             out_path = output_dir / f"{f.stem}.yml"
             out_path.write_text(rule_yaml, encoding="utf-8")
             generated += 1
+            entry["generated"] = True
+
+            vr = validate_yaml(rule_yaml)
+            entry["validated"] = vr.valid
+
+            import yaml
+            try:
+                parsed = yaml.safe_load(rule_yaml)
+                entry["category"] = parsed.get("logsource", {}).get("category", "unknown")
+                entry["attack_tags"] = [t for t in parsed.get("tags", []) if t.startswith("attack.t")]
+                det = parsed.get("detection", {})
+                entry["fields"] = sum(len(v) if isinstance(v, list) else 1 for k, v in det.items() if k != "condition")
+            except Exception:
+                pass
+
             print(f"  OK {f.name} -> {out_path.name}")
         except Exception as exc:
+            entry["error"] = str(exc)
             print(f"  FAIL {f.name}: {exc}")
+        batch_results.append(entry)
 
+    report_path = generate_batch_report(batch_results, output_dir)
     print(f"\nGenerated {generated}/{len(files)} rules in {output_dir}")
+    print(f"Report: {report_path}")
 
 
 def main() -> None:

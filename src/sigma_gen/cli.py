@@ -7,6 +7,8 @@ import logging
 import sys
 from pathlib import Path
 
+from sigma_gen.compiler import compile_to_all, print_compiled
+from sigma_gen.dedup import find_duplicates, print_dedup_report
 from sigma_gen.enricher import enrich_rule, suggest_techniques
 from sigma_gen.generator import generate_from_events
 from sigma_gen.parser import parse_file
@@ -175,6 +177,38 @@ def cmd_batch(args: argparse.Namespace) -> None:
     print(f"Report: {report_path}")
 
 
+def cmd_compile(args: argparse.Namespace) -> None:
+    """Compile a Sigma rule to multiple SIEM query languages."""
+    text = Path(args.input).read_text(encoding="utf-8")
+    results = compile_to_all(text)
+
+    if args.platform:
+        platforms = [p.strip() for p in args.platform.split(",")]
+        results = {k: v for k, v in results.items() if k in platforms}
+
+    if args.output_dir:
+        out = Path(args.output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        for platform, result in results.items():
+            ext = {"spl": ".spl", "kql": ".kql", "lucene": ".lucene"}.get(platform, ".txt")
+            path = out / f"{Path(args.input).stem}{ext}"
+            path.write_text(result.query, encoding="utf-8")
+            print(f"  {platform.upper()} -> {path}")
+    else:
+        print_compiled(results)
+
+
+def cmd_dedup(args: argparse.Namespace) -> None:
+    """Find duplicate or near-duplicate rules in a directory."""
+    rules_dir = Path(args.rules_dir)
+    if not rules_dir.is_dir():
+        print(f"Not a directory: {rules_dir}")
+        sys.exit(1)
+
+    report = find_duplicates(rules_dir, similarity_threshold=args.threshold)
+    print_dedup_report(report)
+
+
 def main() -> None:
     """Main entry point."""
     parser = argparse.ArgumentParser(
@@ -236,6 +270,16 @@ examples:
     batch_parser.add_argument("--output-dir", required=True, help="Output directory for rules")
     batch_parser.add_argument("--enrich", action="store_true", help="Auto-add ATT&CK tags")
 
+    compile_parser = subparsers.add_parser("compile", help="Compile rule to SPL/KQL/Lucene")
+    compile_parser.add_argument("--input", "-i", required=True, help="Sigma rule YAML file")
+    compile_parser.add_argument("--platform", "-p", help="Platforms: spl,kql,lucene (default: all)")
+    compile_parser.add_argument("--output-dir", "-o", help="Write compiled queries to directory")
+
+    dedup_parser = subparsers.add_parser("dedup", help="Find duplicate rules")
+    dedup_parser.add_argument("--rules-dir", required=True, help="Directory of Sigma rules")
+    dedup_parser.add_argument("--threshold", type=float, default=0.75,
+                              help="Similarity threshold for near-duplicates (default: 0.75)")
+
     args = parser.parse_args()
 
     if args.verbose:
@@ -249,6 +293,8 @@ examples:
         "enrich": cmd_enrich,
         "score": cmd_score,
         "batch": cmd_batch,
+        "compile": cmd_compile,
+        "dedup": cmd_dedup,
     }
 
     if args.command in commands:

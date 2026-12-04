@@ -150,32 +150,35 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="sigma-gen",
         description="Auto-generate Sigma detection rules from event samples",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""\
 examples:
-  sigma-gen generate -i process_creation.json
-      Generate a Sigma rule from a Sysmon process creation sample
+  # Generate a Sigma rule from a JSON event log
+  sigma-gen generate -i ./events/sysmon_process_create.json -o ./rules/proc_create.yml
 
-  sigma-gen generate -i events.json --title "Encoded PowerShell" --enrich
-      Generate with a custom title and ATT&CK enrichment
+  # Generate with ATT&CK enrichment and a custom title
+  sigma-gen generate -i ./events/dns_queries.json -o ./rules/dns.yml --enrich \\
+      -t "Suspicious DNS Query to Known C2 Domain"
 
-  sigma-gen generate -i events.xml -o rules/lateral-movement.yml --enrich
-      Save the enriched rule to a specific file
+  # Force a specific logsource category
+  sigma-gen generate -i ./events/auth_failures.csv -c authentication \\
+      -o ./rules/brute_force.yml
 
-  sigma-gen validate -i rules/my-rule.yml
-      Validate an existing Sigma rule for structural errors
+  # Validate an existing Sigma rule for structural errors
+  sigma-gen validate -i ./rules/lateral_movement.yml
 
-  sigma-gen enrich -i rules/my-rule.yml
-      Preview suggested ATT&CK technique tags for a rule
+  # Suggest ATT&CK techniques for a rule and preview matches
+  sigma-gen enrich -i ./rules/proc_create.yml
 
-  sigma-gen enrich -i rules/my-rule.yml --apply
-      Write ATT&CK tags directly into the rule file
+  # Apply ATT&CK tags directly into the rule file
+  sigma-gen enrich -i ./rules/proc_create.yml --apply
 
-  sigma-gen batch --input-dir ./event-samples/ --output-dir ./rules/ --enrich
-      Batch generate enriched rules from a directory of event files
+  # Batch generate rules from a directory of event samples
+  sigma-gen batch --input-dir ./case-events --output-dir ./generated-rules --enrich
 
-  sigma-gen generate -i network.csv --category network_connection
-      Force a specific logsource category for the generated rule""",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+  # Verbose output for debugging parse issues
+  sigma-gen -v generate -i ./events/malformed.xml -o ./rules/debug.yml
+""",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose output")
 

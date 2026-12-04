@@ -52,6 +52,14 @@ sigma-gen enrich --input rules/my-rule.yml         # preview
 sigma-gen enrich --input rules/my-rule.yml --apply  # write tags into the rule
 ```
 
+
+## Docker
+
+```bash
+docker build -t rumaiiis/sigma-rule-generator .
+docker run --rm rumaiiis/sigma-rule-generator --help
+```
+
 ## Sample output
 
 ```text

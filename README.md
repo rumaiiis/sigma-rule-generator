@@ -50,6 +50,37 @@ sigma-gen enrich --input rules/my-rule.yml         # preview
 sigma-gen enrich --input rules/my-rule.yml --apply  # write tags into the rule
 ```
 
+## Sample output
+
+```text
+$ sigma-gen generate --input samples/process_creation.json --enrich
+[+] Detected format: JSON (Sysmon EventID 1)
+[+] Category: process_creation
+[+] Extracted fields: CommandLine, Image, ParentImage, User
+[+] ATT&CK enrichment: T1059.001 (PowerShell) -- confidence: high
+[*] Generated rule:
+
+title: Suspicious PowerShell Encoded Command
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\powershell.exe'
+        CommandLine|contains: '-enc'
+    condition: selection
+level: high
+tags:
+    - attack.execution
+    - attack.t1059.001
+
+$ sigma-gen score --input rules/powershell-encoded.yml
+[+] Quality score: 82/100 (Grade: B)
+    Completeness:  34/40  (missing: falsepositives field)
+    Specificity:   28/35  (could narrow ParentImage)
+    ATT&CK:        20/25  (technique mapped, tactic present)
+```
+
 ## Supported categories
 
 Works best with Sysmon events. Other sources (Security log, PowerShell Operational) work but may need an explicit `--category` flag.

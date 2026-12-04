@@ -150,6 +150,32 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="sigma-gen",
         description="Auto-generate Sigma detection rules from event samples",
+        epilog="""\
+examples:
+  sigma-gen generate -i process_creation.json
+      Generate a Sigma rule from a Sysmon process creation sample
+
+  sigma-gen generate -i events.json --title "Encoded PowerShell" --enrich
+      Generate with a custom title and ATT&CK enrichment
+
+  sigma-gen generate -i events.xml -o rules/lateral-movement.yml --enrich
+      Save the enriched rule to a specific file
+
+  sigma-gen validate -i rules/my-rule.yml
+      Validate an existing Sigma rule for structural errors
+
+  sigma-gen enrich -i rules/my-rule.yml
+      Preview suggested ATT&CK technique tags for a rule
+
+  sigma-gen enrich -i rules/my-rule.yml --apply
+      Write ATT&CK tags directly into the rule file
+
+  sigma-gen batch --input-dir ./event-samples/ --output-dir ./rules/ --enrich
+      Batch generate enriched rules from a directory of event files
+
+  sigma-gen generate -i network.csv --category network_connection
+      Force a specific logsource category for the generated rule""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose output")
 

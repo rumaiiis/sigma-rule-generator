@@ -10,6 +10,7 @@ from pathlib import Path
 from sigma_gen.enricher import enrich_rule, suggest_techniques
 from sigma_gen.generator import generate_from_events
 from sigma_gen.parser import parse_file
+from sigma_gen.quality import score_rule
 from sigma_gen.reporter import generate_batch_report
 from sigma_gen.validator import validate_file, validate_yaml
 
@@ -51,6 +52,12 @@ def cmd_generate(args: argparse.Namespace) -> None:
     for warn in result.warnings:
         print(f"  WARN: {warn}")
 
+    quality = score_rule(rule_yaml)
+    print(f"\nQuality: {quality['overall']}/100 (grade {quality['grade']})")
+    print(f"  Completeness: {quality['completeness']}/100")
+    print(f"  Specificity:  {quality['specificity']}/100")
+    print(f"  ATT&CK coverage: {quality['coverage']}/100")
+
 
 def cmd_validate(args: argparse.Namespace) -> None:
     """Validate a Sigma rule file."""
@@ -87,6 +94,26 @@ def cmd_enrich(args: argparse.Namespace) -> None:
         print(f"\nTags applied to {args.input}")
 
 
+def cmd_score(args: argparse.Namespace) -> None:
+    """Score a Sigma rule's quality."""
+    text = Path(args.input).read_text(encoding="utf-8")
+    quality = score_rule(text)
+    print(f"Quality score for {args.input}:")
+    print(f"  Overall:      {quality['overall']}/100 (grade {quality['grade']})")
+    print(f"  Completeness: {quality['completeness']}/100")
+    print(f"  Specificity:  {quality['specificity']}/100")
+    print(f"  ATT&CK:       {quality['coverage']}/100")
+
+    if quality['overall'] < 50:
+        print("\nSuggestions:")
+        if quality['completeness'] < 60:
+            print("  - Add missing fields: references, falsepositives, author, date")
+        if quality['specificity'] < 60:
+            print("  - Add more detection fields or filter conditions")
+        if quality['coverage'] < 50:
+            print("  - Add ATT&CK technique tags and tactic tags")
+
+
 def cmd_batch(args: argparse.Namespace) -> None:
     """Generate rules from multiple input files."""
     input_dir = Path(args.input_dir)
@@ -103,7 +130,7 @@ def cmd_batch(args: argparse.Namespace) -> None:
     batch_results: list[dict] = []
 
     for f in sorted(files):
-        entry: dict = {"filename": f.name, "events": 0, "category": "", "generated": False, "validated": False, "attack_tags": [], "fields": 0, "error": None}
+        entry: dict = {"filename": f.name, "events": 0, "category": "", "generated": False, "validated": False, "attack_tags": [], "fields": 0, "quality": None, "error": None}
         try:
             events = parse_file(str(f))
             entry["events"] = len(events)
@@ -124,6 +151,8 @@ def cmd_batch(args: argparse.Namespace) -> None:
             vr = validate_yaml(rule_yaml)
             entry["validated"] = vr.valid
 
+            entry["quality"] = score_rule(rule_yaml)
+
             import yaml
             try:
                 parsed = yaml.safe_load(rule_yaml)
@@ -134,7 +163,8 @@ def cmd_batch(args: argparse.Namespace) -> None:
             except Exception:
                 pass
 
-            print(f"  OK {f.name} -> {out_path.name}")
+            q = entry["quality"]
+            print(f"  OK {f.name} -> {out_path.name} [quality: {q['overall']}/100 {q['grade']}]")
         except Exception as exc:
             entry["error"] = str(exc)
             print(f"  FAIL {f.name}: {exc}")
@@ -198,6 +228,9 @@ examples:
     enrich_parser.add_argument("--input", "-i", required=True, help="Sigma rule YAML file")
     enrich_parser.add_argument("--apply", action="store_true", help="Apply tags to the rule file")
 
+    score_parser = subparsers.add_parser("score", help="Score rule quality")
+    score_parser.add_argument("--input", "-i", required=True, help="Sigma rule YAML file")
+
     batch_parser = subparsers.add_parser("batch", help="Batch generate rules")
     batch_parser.add_argument("--input-dir", required=True, help="Directory of event files")
     batch_parser.add_argument("--output-dir", required=True, help="Output directory for rules")
@@ -214,6 +247,7 @@ examples:
         "generate": cmd_generate,
         "validate": cmd_validate,
         "enrich": cmd_enrich,
+        "score": cmd_score,
         "batch": cmd_batch,
     }
 

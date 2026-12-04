@@ -67,6 +67,53 @@ def category_pie_svg(categories: dict[str, int]) -> str:
     return "\n".join(lines)
 
 
+def quality_gauge_svg(score: int, label: str = "Quality") -> str:
+    """Single arc gauge for a quality score (0-100)."""
+    w, h = 120, 80
+    cx, cy, r = 60, 65, 45
+    start_angle = math.pi
+    end_angle = 0
+    sweep = start_angle - end_angle
+    pct = max(0, min(100, score)) / 100.0
+    angle = start_angle - sweep * pct
+
+    x_end = cx + r * math.cos(angle)
+    y_end = cy - r * math.sin(angle)
+    x_start = cx + r * math.cos(start_angle)
+    y_start = cy - r * math.sin(start_angle)
+    large = 1 if pct > 0.5 else 0
+
+    if score >= 80:
+        color = "#00ff88"
+    elif score >= 60:
+        color = "#f1c40f"
+    else:
+        color = "#e74c3c"
+
+    return (
+        f'<svg width="{w}" height="{h}" xmlns="http://www.w3.org/2000/svg">'
+        f'<path d="M {cx - r} {cy} A {r} {r} 0 1 1 {cx + r} {cy}" '
+        f'fill="none" stroke="#1a2a1a" stroke-width="8" stroke-linecap="round"/>'
+        f'<path d="M {x_start:.1f} {y_start:.1f} A {r} {r} 0 {large} 1 {x_end:.1f} {y_end:.1f}" '
+        f'fill="none" stroke="{color}" stroke-width="8" stroke-linecap="round"/>'
+        f'<text x="{cx}" y="{cy - 8}" text-anchor="middle" font-family="monospace" '
+        f'font-size="20" font-weight="bold" fill="{color}">{score}</text>'
+        f'<text x="{cx}" y="{cy + 8}" text-anchor="middle" font-family="sans-serif" '
+        f'font-size="9" fill="#8b949e">{label}</text>'
+        f'</svg>'
+    )
+
+
+def quality_gauges_row_svg(scores: dict[str, int]) -> str:
+    """Row of quality gauges: overall, completeness, specificity, coverage."""
+    gauges = []
+    x = 0
+    for label, val in scores.items():
+        gauges.append(f'<g transform="translate({x}, 0)">{quality_gauge_svg(val, label.title())}</g>')
+        x += 130
+    return f'<svg width="{x}" height="84" xmlns="http://www.w3.org/2000/svg">{"".join(gauges)}</svg>'
+
+
 def validation_results_svg(passed: int, failed: int) -> str:
     """Pass/fail indicator bar."""
     total = passed + failed

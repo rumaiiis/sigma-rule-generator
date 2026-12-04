@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sigma_gen.charts import category_pie_svg, summary_cards_svg, validation_results_svg
+from sigma_gen.charts import category_pie_svg, quality_gauges_row_svg, summary_cards_svg, validation_results_svg
 
 
 def generate_batch_report(
@@ -34,15 +34,25 @@ def generate_batch_report(
     categories: dict[str, int] = {}
     total_fields = 0
     total_attack = 0
+    quality_scores: list[dict] = []
     for r in results:
         cat = r.get("category", "unknown")
         categories[cat] = categories.get(cat, 0) + 1
         total_fields += r.get("fields", 0)
         total_attack += len(r.get("attack_tags", []))
+        q = r.get("quality")
+        if q:
+            quality_scores.append(q)
+
+    avg_quality = {}
+    if quality_scores:
+        for key in ("overall", "completeness", "specificity", "coverage"):
+            avg_quality[key] = int(sum(q[key] for q in quality_scores) / len(quality_scores))
 
     cards = summary_cards_svg(generated, total_fields, total_attack)
     pie = category_pie_svg(categories)
     val_bar = validation_results_svg(validated, failed_val)
+    quality_gauges = quality_gauges_row_svg(avg_quality) if avg_quality else ""
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     rows = []
@@ -57,12 +67,21 @@ def generate_batch_report(
                 val_badge = '<span style="color:#e74c3c;">FAIL</span>'
         tags = ", ".join(r.get("attack_tags", [])) or "-"
         err = r.get("error", "") or ""
+        q = r.get("quality")
+        grade_cell = ""
+        if q:
+            g = q.get("grade", "-")
+            gc = "#00ff88" if g in ("A", "B") else "#f1c40f" if g == "C" else "#e74c3c"
+            grade_cell = f'<td style="color:{gc};font-weight:bold">{g} ({q["overall"]})</td>'
+        else:
+            grade_cell = '<td>-</td>'
         rows.append(
             f'<tr><td>{_esc(r.get("filename", ""))}</td>'
             f'<td style="color:{status_color}">{status}</td>'
             f'<td>{r.get("events", 0)}</td>'
             f'<td>{_esc(r.get("category", ""))}</td>'
             f'<td>{val_badge}</td>'
+            f'{grade_cell}'
             f'<td>{_esc(tags)}</td>'
             f'<td style="color:#e74c3c">{_esc(err)}</td></tr>'
         )
@@ -96,9 +115,11 @@ tr:hover {{ background: var(--bg2); }}
 <div>{val_bar}</div>
 </div>
 
+{"<h2>Average Quality Scores</h2><div style='margin:1rem 0'>" + quality_gauges + "</div>" if quality_gauges else ""}
+
 <h2>Results</h2>
 <table>
-<thead><tr><th>File</th><th>Status</th><th>Events</th><th>Category</th><th>Valid</th><th>ATT&CK</th><th>Error</th></tr></thead>
+<thead><tr><th>File</th><th>Status</th><th>Events</th><th>Category</th><th>Valid</th><th>Quality</th><th>ATT&CK</th><th>Error</th></tr></thead>
 <tbody>{''.join(rows)}</tbody>
 </table>
 </body>

@@ -7,11 +7,25 @@ name = "sigma-rule-generator"
 version = "0.1.0"
 description = "Auto-generate Sigma detection rules from Windows event log samples"
 requires-python = ">=3.10"
+readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Rumais PP"}]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
 dependencies = [
     "pyyaml>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/rumaiiis/sigma-rule-generator"
+Repository = "https://github.com/rumaiiis/sigma-rule-generator"
+Documentation = "https://rumaiiis.github.io/sigma-rule-generator"
+Issues = "https://github.com/rumaiiis/sigma-rule-generator/issues"
 
 [project.scripts]
 sigma-gen = "sigma_gen.cli:main"
